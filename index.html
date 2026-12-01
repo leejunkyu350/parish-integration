@@ -117,10 +117,6 @@
                 <button onclick="openHistoryModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white rounded-lg border border-slate-300">
                     <i data-lucide="undo-2" class="w-3.5 h-3.5"></i><span>되돌리기</span>
                 </button>
-                <button onclick="openShareModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 rounded-lg" style="white-space:nowrap">
-                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
-                    <span>링크 보내기</span>
-                </button>
                 <button onclick="openBulkModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-300 transition-colors">
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
                     <span class="hidden md:inline">일괄 입력(CSV)</span>
@@ -557,20 +553,6 @@
             <button id="sync-auto" onclick="copyAutoLink()" class="w-full mt-2 py-2 text-xs font-bold rounded-lg border border-slate-300">자동 연결 주소 복사 (다른 기기용)</button>
             <button id="sync-off" onclick="disconnectSync()" class="w-full mt-2 py-2 text-xs rounded-lg text-rose-600 bg-rose-50">이 기기 연동 해제</button>
             <button onclick="document.getElementById('sync-modal').style.display='none'" class="w-full mt-3 py-2 text-xs rounded-lg border border-slate-300">닫기</button>
-        </div>
-    </div>
-
-    <!-- 모바일 연동 창 -->
-    <div id="share-modal" class="no-print" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.6);align-items:center;justify-content:center;padding:16px">
-        <div class="bg-white rounded-xl p-5" style="width:100%;max-width:440px">
-            <h3 class="text-sm font-bold text-slate-800">링크 보내기</h3>
-            <p class="text-xs text-slate-500 mt-2">아래 링크에는 지금 화면의 교구·교구장·인원 정보가 담겨 있습니다. 휴대전화에서 열고 "확인"을 누르면 적용됩니다. 이후 수정하면 링크를 새로 보내야 합니다. 링크를 가진 사람은 내용을 볼 수 있으니 필요한 분에게만 보내세요.</p>
-            <textarea id="share-link" readonly rows="4" class="w-full mt-3 text-[11px] rounded-lg border border-slate-300 p-2"></textarea>
-            <div class="flex gap-2 mt-3">
-                <button onclick="sendShareLink(false)" class="flex-1 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white">링크 복사</button>
-                <button onclick="sendShareLink(true)" class="flex-1 py-2 text-xs font-bold rounded-lg border border-slate-300">공유하기</button>
-                <button onclick="document.getElementById('share-modal').style.display='none'" class="px-4 py-2 text-xs rounded-lg border border-slate-300">닫기</button>
-            </div>
         </div>
     </div>
 
@@ -1382,6 +1364,24 @@
         function closeBulkModal() {
             document.getElementById('bulk-modal').classList.add('hidden');
         }
+        // 따옴표로 감싼 값("1,403") 안의 쉼표는 나누지 않음
+        function splitRow(line) {
+            if (line.includes('\t')) return line.split('\t').map(v => v.trim().replace(/^"(.*)"$/, '$1'));
+            const cols = [];
+            let value = '', quoted = false;
+            for (let i = 0; i < line.length; i++) {
+                const c = line[i];
+                if (c === '"') {
+                    if (quoted && line[i + 1] === '"') { value += '"'; i++; }
+                    else quoted = !quoted;
+                } else if (c === ',' && !quoted) { cols.push(value.trim()); value = ''; }
+                else value += c;
+            }
+            cols.push(value.trim());
+            return cols;
+        }
+        const toNumber = v => parseInt(String(v ?? '').replace(/[,\s명"]/g, ''), 10) || 0;
+
         function processBulkInput() {
             const raw = document.getElementById('bulk-textarea').value.trim();
             if (!raw) {
@@ -1392,26 +1392,29 @@
             const validDistricts = Object.keys(CHURCH_DISTRICTS);
             const lines = raw.split('\n');
             let addedCount = 0;
+            const skipped = [], noDong = [];
 
             lines.forEach(line => {
-                const cols = line.includes('\t') ? line.split('\t') : line.split(',');
-                if (cols.length < 5) return;
+                const cols = splitRow(line.replace(/\r$/, ''));
+                if (!line.trim() || cols[0].startsWith('대교구')) return;
+                if (cols.length < 5) return skipped.push(`${line.slice(0, 20)} (칸 부족)`);
 
                 let district = cols[0].trim().replace(/대교구$/, '').replace(/구$/, '').trim();
                 if (district === '종로' || district === '중' || district === '종로중' || district === '종로·중') {
                     district = '종로•중구';
                 }
-                if (!validDistricts.includes(district)) return;
+                if (!validDistricts.includes(district)) return skipped.push(`${cols[0]} ${cols[1]} (대교구명 확인)`);
 
                 const name = cols[1].trim();
                 const pastor = cols[2].trim();
                 const dongs = cols[3].split('/').map(d => d.trim()).filter(Boolean);
-                const attendance = parseInt(cols[4].trim(), 10) || 0;
-                const registered = parseInt(cols[5]?.trim(), 10) || Math.round(attendance * 0.65);
-                const cells = parseInt(cols[6]?.trim(), 10) || 1;
+                const attendance = toNumber(cols[4]);
+                const registered = toNumber(cols[5]) || Math.round(attendance * 0.65);
+                const cells = toNumber(cols[6]) || 1;
                 const note = cols[7]?.trim() || '';
 
-                if (district && name && dongs.length > 0 && attendance > 0) {
+                if (name && attendance > 0) {
+                    if (!dongs.length) noDong.push(name);
                     parishes.push({
                         id: 'b_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
                         district,
@@ -1426,6 +1429,8 @@
                         mergedFrom: []
                     });
                     addedCount++;
+                } else {
+                    skipped.push(`${district} ${name || '(이름 없음)'} (이름 또는 성도 수 확인)`);
                 }
             });
 
@@ -1435,7 +1440,11 @@
                 refreshAll();
                 closeBulkModal();
                 document.getElementById('bulk-textarea').value = '';
-                showToast(`${addedCount}개의 소교구 데이터가 일괄 등록되었습니다.`);
+                const report = [`${addedCount}개 소교구를 등록했습니다.`];
+                if (settings.autoPastor) report.push(`교구장 이름이 같은 교구는 합쳐져, 현재 목록은 ${parishes.length}개입니다.`);
+                if (noDong.length) report.push(`소속 동이 없어 지도에 표시되지 않는 교구 ${noDong.length}개: ${noDong.join(', ')}`);
+                if (skipped.length) report.push(`등록하지 못한 줄 ${skipped.length}개:\n${skipped.join('\n')}`);
+                alert(report.join('\n\n'));
             } else {
                 showToast("유효한 데이터 형식을 찾지 못했습니다. 13개 대교구명과 형식을 확인해주세요.", "error");
             }
@@ -3212,35 +3221,11 @@
             }).join('');
         }
 
-        // ---------------- 모바일 연동: 현재 편성안을 링크에 담아 전달 ----------------
+        // ---------------- 연동 공통 도구 ----------------
         const SITE_URL = 'https://leejunkyu350.github.io/New-membership-registration/code_artifact';
         const toB64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         const fromB64 = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
         const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-
-        async function makeShareLink() {
-            let bytes = new TextEncoder().encode(JSON.stringify({ parishes, settings }));
-            let kind = 'j';
-            if (window.CompressionStream) { bytes = await pipe(bytes, new CompressionStream('gzip')); kind = 'z'; }
-            const base = location.protocol === 'file:' ? SITE_URL : location.href.split('#')[0];
-            return `${base}#data=${kind}${toB64(bytes)}`;
-        }
-
-        async function openShareModal() {
-            document.getElementById('share-link').value = await makeShareLink();
-            document.getElementById('share-modal').style.display = 'flex';
-        }
-
-        async function sendShareLink(useShare) {
-            const box = document.getElementById('share-link');
-            try {
-                if (useShare && navigator.share) return await navigator.share({ title: '교구 편성안', url: box.value });
-                await navigator.clipboard.writeText(box.value);
-                showToast('링크를 복사했습니다. 카카오톡 "나와의 채팅"에 붙여넣어 휴대전화에서 여세요.');
-            } catch (e) {
-                if (e.name !== 'AbortError') { box.select(); showToast('링크를 길게 눌러 직접 복사해 주세요.', 'error'); }
-            }
-        }
 
         // 링크로 받은 값은 화면에 넣기 전에 위험한 문자를 제거
         function cleanShared(v, key) {
@@ -3250,36 +3235,7 @@
             return v;
         }
 
-        async function applySharedLink() {
-            if (!location.hash.startsWith('#data=')) return;
-            try {
-                const raw = location.hash.slice(6);
-                let bytes = fromB64(raw.slice(1));
-                if (raw[0] === 'z') bytes = await pipe(bytes, new DecompressionStream('gzip'));
-                const data = cleanShared(JSON.parse(new TextDecoder().decode(bytes)));
-                const valid = p => p && p.id && p.name && p.district && Array.isArray(p.dongs)
-                    && ['attendance', 'registered', 'cells'].every(k => Number.isFinite(p[k]));
-                const all = list => Array.isArray(list) && list.every(p => valid(p) && (!p.mergedFrom || all(p.mergedFrom)));
-                if (!all(data.parishes)) throw new Error('invalid');
-                if (confirm(`전달받은 편성안(교구 ${data.parishes.length}개)을 적용할까요?\n이 기기에 저장된 기존 값은 바뀝니다.`)) {
-                    parishes = data.parishes;
-                    for (const k of Object.keys(settings)) {
-                        if (typeof data.settings?.[k] === typeof settings[k]) settings[k] = data.settings[k];
-                    }
-                    manualSelectedIds.clear();
-                    saveToLocalStorage();
-                    loadFromLocalStorage();
-                    refreshAll();
-                    showToast('전달받은 편성안을 적용했습니다.');
-                }
-            } catch (e) {
-                console.error(e);
-                showToast('링크를 읽지 못했습니다. 링크 전체가 복사됐는지 확인하고, 크롬이나 사파리에서 열어 주세요.', 'error');
-            }
-            history.replaceState(null, '', location.pathname + location.search);
-        }
-        window.addEventListener('DOMContentLoaded', () => setTimeout(applySharedLink, 0));
-        window.addEventListener('hashchange', applySharedLink);
+
 
         // =========================================================================
         // 9. CSV 다운로드 및 토스트 알림
