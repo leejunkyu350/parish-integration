@@ -269,7 +269,7 @@
                         </div>
 
                         <!-- 교세 데이터 (정착 성도, 세대수, 지역 수) -->
-                        <div class="grid grid-cols-3 gap-2.5">
+                        <div class="grid gap-2.5" style="grid-template-columns:repeat(2,minmax(0,1fr))">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">정착 성도(명) <span class="text-rose-500">*</span></label>
                                 <input type="number" id="input-attendance" min="1" max="5000" placeholder="450" required class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
@@ -281,6 +281,10 @@
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">지역(순) 수 <span class="text-rose-500">*</span></label>
                                 <input type="number" id="input-cells" min="1" placeholder="18" required class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">구역 수</label>
+                                <input type="number" id="input-zones" min="0" placeholder="선택" class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
                             </div>
                         </div>
 
@@ -579,6 +583,7 @@
                 <div class="bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-xs text-indigo-800 space-y-1">
                     <p class="font-semibold">입력 형식 (쉼표 또는 탭으로 구분, 한 줄에 하나의 소교구):</p>
                     <p class="font-mono text-[11px] bg-white px-2 py-1 rounded border border-indigo-200">대교구명, 소교구명, 담당교역자, 소속동(슬래시/구분), 정착성도수, 세대수, 지역수, 특이사항</p>
+                    <p class="text-[11px] text-indigo-600">구역 수는 9번째 칸(특이사항 다음)에 넣으면 됩니다. 비워 두어도 됩니다.</p>
                     <p class="text-[11px] text-indigo-600">가능 대교구: 강서, 관악, 구로, 금천, 동작, 마포, 반석, 서대문, 양천, 영등포, 용산, 은평, 종로•중구</p>
                     <p class="text-[11px] text-indigo-600">예시: 강서, 화곡1교구, 김철수 목사, 화곡1동/화곡본동, 480, 310, 22, 직장인 및 다세대 밀집</p>
                 </div>
@@ -658,7 +663,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2.5">
+                <div class="grid gap-2.5" style="grid-template-columns:repeat(4,minmax(0,1fr))">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">정착 성도(명) <span class="text-rose-500">*</span></label>
                         <input type="number" id="edit-attendance" min="1" max="5000" required class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
@@ -670,6 +675,10 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">지역(순) 수 <span class="text-rose-500">*</span></label>
                         <input type="number" id="edit-cells" min="1" required class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">구역 수</label>
+                        <input type="number" id="edit-zones" min="0" placeholder="선택" class="w-full rounded-lg border-slate-300 border px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
 
@@ -1158,6 +1167,7 @@
             const registeredInput = parseInt(document.getElementById('input-registered').value, 10);
             const registered = registeredInput || Math.round(attendance * 0.65);
             const cells = parseInt(document.getElementById('input-cells').value, 10);
+            const zonesRaw = parseInt(document.getElementById('input-zones').value, 10);
             const note = document.getElementById('input-note').value.trim();
 
             const newParish = {
@@ -1169,6 +1179,7 @@
                 registered,
                 attendance,
                 cells,
+                ...(zonesRaw >= 0 ? { zones: zonesRaw } : {}),
                 note,
                 isMerged: false,
                 mergedFrom: []
@@ -1183,6 +1194,7 @@
             document.getElementById('input-registered').value = '';
             document.getElementById('input-attendance').value = '';
             document.getElementById('input-cells').value = '';
+            document.getElementById('input-zones').value = '';
             document.getElementById('input-note').value = '';
             updateDongOptions();
 
@@ -1265,6 +1277,7 @@
             document.getElementById('edit-attendance').value = target.attendance;
             document.getElementById('edit-registered').value = target.registered;
             document.getElementById('edit-cells').value = target.cells;
+            document.getElementById('edit-zones').value = target.isMerged ? zonesOf(target) || '' : (target.zones == null ? '' : target.zones);
             document.getElementById('edit-note').value = target.note || '';
 
             editDongSet = new Set(target.dongs || []);
@@ -1343,6 +1356,7 @@
             const registeredInput = parseInt(document.getElementById('edit-registered').value, 10);
             const registered = registeredInput || Math.round(attendance * 0.65);
             const cells = parseInt(document.getElementById('edit-cells').value, 10);
+            const zonesRaw = parseInt(document.getElementById('edit-zones').value, 10);
             const note = document.getElementById('edit-note').value.trim();
 
             const prev = parishes[idx];
@@ -1358,6 +1372,7 @@
                 cells,
                 note
             };
+            if (!prev.isMerged) { if (zonesRaw >= 0) parishes[idx].zones = zonesRaw; else delete parishes[idx].zones; }
             if (pastorKey(prev.pastor) !== pastorKey(pastor)) delete parishes[idx].autoMergeOff;
 
             saveToLocalStorage();
@@ -1422,6 +1437,7 @@
                 const registered = toNumber(cols[5]) || Math.round(attendance * 0.65);
                 const cells = toNumber(cols[6]) || 1;
                 const note = cols[7]?.trim() || '';
+                const zonesIn = cols[8] != null && cols[8].trim() !== '' ? toNumber(cols[8]) : undefined;
 
                 if (name && attendance > 0) {
                     if (!dongs.length) noDong.push(name);
@@ -1434,6 +1450,7 @@
                         registered,
                         attendance,
                         cells,
+                        ...(zonesIn !== undefined ? { zones: zonesIn } : {}),
                         note,
                         isMerged: false,
                         mergedFrom: []
@@ -1920,6 +1937,7 @@
                 registered: targets.reduce((s, t) => s + t.registered, 0),
                 attendance: targets.reduce((s, t) => s + t.attendance, 0),
                 cells: targets.reduce((s, t) => s + t.cells, 0),
+                zones: originalSnapshot.reduce((s, t) => s + (t.zones || 0), 0),
                 note: `[통합편성] 기존 ${targets.map(t => t.name).join(', ')} 통합`,
                 isMerged: true,
                 mergedFrom: originalSnapshot
@@ -2190,7 +2208,7 @@
 
                     <div class="space-y-2">
                         <!-- 교세 수치 -->
-                        <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
+                        <div class="gap-1.5 bg-slate-50 rounded-lg p-2 text-center border border-slate-100" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
                             <div>
                                 <span class="block text-[10px] text-slate-400">정착 성도</span>
                                 <span class="text-xs font-bold ${isSmall ? 'text-amber-600' : isMega ? 'text-purple-700' : 'text-indigo-700'}">${p.attendance.toLocaleString()}명</span>
@@ -2203,6 +2221,10 @@
                                 <span class="block text-[10px] text-slate-400">지역</span>
                                 <span class="text-xs font-bold text-slate-700">${p.cells}개</span>
                             </div>
+                            <div class="border-l border-slate-200">
+                                <span class="block text-[10px] text-slate-400">구역</span>
+                                <span class="text-xs font-bold text-slate-700">${zoneText(p)}</span>
+                            </div>
                         </div>
 
                         ${p.note ? `<p class="text-[11px] text-slate-500 truncate" title="${p.note}">※ ${p.note}</p>` : ''}
@@ -2213,6 +2235,9 @@
                                 <i data-lucide="edit-3" class="w-3 h-3"></i> 수정/교구장 변경
                             </button>
                             ${p.isMerged ? `
+                                <button onclick="openMemberModal('${p.id}')" class="text-[11px] font-medium text-emerald-700 hover:text-emerald-900 flex items-center gap-1">
+                                    <i data-lucide="list" class="w-3 h-3"></i> 교구별 상세
+                                </button>
                                 <button onclick="unmergeParish('${p.id}')" class="text-[11px] font-medium text-amber-600 hover:text-amber-800 flex items-center gap-1">
                                     <i data-lucide="split" class="w-3 h-3"></i> 통합 해제
                                 </button>
@@ -2224,6 +2249,80 @@
                     </div>
                 </div>
             `;
+        }
+
+        // ---------------- 통합교구 안 단독교구별 상세 창 ----------------
+        const escHtml = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const zonesOf = p => p.isMerged && p.mergedFrom && p.mergedFrom.length ? p.mergedFrom.reduce((a, m) => a + (m.zones || 0), 0) : (p.zones || 0);
+        const zoneText = p => zonesOf(p) ? `${zonesOf(p).toLocaleString()}개` : '-';
+
+        function openMemberModal(id) {
+            const p = parishes.find(x => x.id === id);
+            if (!p || !p.mergedFrom || !p.mergedFrom.length) return;
+            const sum = k => p.mergedFrom.reduce((a, m) => a + (m[k] || 0), 0);
+            const stat = (label, v) => `<div style="text-align:center"><span style="display:block;font-size:10px;color:#94a3b8">${label}</span><strong style="font-size:13px">${v}</strong></div>`;
+            const input = 'width:100%;font-size:12px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;background:#fff';
+            let box = document.getElementById('member-modal');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'member-modal';
+                box.className = 'no-print';
+                box.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+                box.onclick = e => { if (e.target === box) closeMemberModal(); };
+                document.body.appendChild(box);
+            }
+            box.innerHTML = `<div style="background:#fff;border-radius:14px;width:100%;max-width:640px;max-height:90vh;overflow:auto;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+                    <div><div style="font-size:11px;color:#64748b">${escHtml(p.displayDistrict || p.district)} 대교구 · 통합교구</div>
+                    <h3 style="font-size:15px;font-weight:700">${escHtml(p.name)}</h3></div>
+                    <button onclick="closeMemberModal()" style="font-size:22px;line-height:1;color:#64748b" aria-label="닫기">×</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#eef2ff;border-radius:10px;padding:8px;margin:10px 0">
+                    ${stat('정착 성도 합계', sum('attendance').toLocaleString() + '명')}${stat('세대 수 합계', sum('registered').toLocaleString() + '세대')}
+                    ${stat('지역 합계', sum('cells') + '개')}${stat('구역 합계', `<span id="mm-zones">${sum('zones')}</span>개`)}
+                </div>
+                ${p.mergedFrom.map((m, i) => `
+                <section style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px">
+                    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:6px">
+                        <strong style="font-size:13px;color:#3730a3">${escHtml(m.name)}</strong>
+                        <span style="font-size:11px;color:#64748b">${escHtml(m.district)} · 교구장 ${escHtml(m.pastor) || '공석'}</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#f8fafc;border-radius:8px;padding:6px;margin-bottom:6px">
+                        ${stat('정착 성도', (m.attendance || 0).toLocaleString() + '명')}${stat('세대 수', (m.registered || 0).toLocaleString() + '세대')}
+                        ${stat('지역', (m.cells || 0) + '개')}
+                        <label style="text-align:center"><span style="display:block;font-size:10px;color:#94a3b8">구역 수</span>
+                            <input type="number" min="0" value="${m.zones == null ? '' : m.zones}" placeholder="-" style="${input};text-align:center"
+                                onchange="setMemberField('${p.id}', ${i}, 'zones', this.value)"></label>
+                    </div>
+                    <div style="font-size:11px;color:#64748b;margin-bottom:6px">${(m.dongs || []).map(escHtml).join(' · ') || '소속 동 없음'}</div>
+                    <label style="display:block;font-size:11px;font-weight:600;color:#475569">특이사항 · 히스토리
+                        <textarea rows="3" placeholder="이 교구의 특이사항, 연혁 등을 적어 두세요" style="${input};display:block;margin-top:2px;resize:vertical;line-height:1.4;font-weight:400"
+                            onchange="setMemberField('${p.id}', ${i}, 'note', this.value)">${escHtml(m.note)}</textarea></label>
+                </section>`).join('')}
+                <p style="font-size:11px;color:#94a3b8">구역 수와 특이사항은 이 창에서 바로 수정되며 자동 저장됩니다. 성도·세대·지역 수는 통합을 해제한 뒤 수정할 수 있습니다.</p>
+            </div>`;
+            document.addEventListener('keydown', memberModalEsc);
+        }
+        function memberModalEsc(e) { if (e.key === 'Escape') closeMemberModal(); }
+        function closeMemberModal() {
+            const box = document.getElementById('member-modal');
+            if (box) box.remove();
+            document.removeEventListener('keydown', memberModalEsc);
+            renderParishList();
+        }
+        function setMemberField(id, idx, key, value) {
+            const p = parishes.find(x => x.id === id);
+            if (!p || !p.mergedFrom || !p.mergedFrom[idx]) return;
+            const m = p.mergedFrom[idx];
+            if (key === 'zones') {
+                const n = parseInt(value, 10);
+                if (n >= 0) m.zones = n; else delete m.zones;
+            } else m[key] = value.trim();
+            p.zones = zonesOf(p);
+            const tot = document.getElementById('mm-zones');
+            if (tot) tot.textContent = p.zones;
+            saveToLocalStorage();
+            showToast(`'${m.name}' 저장되었습니다.`);
         }
 
         function renderParishTable(list) {
@@ -2240,6 +2339,7 @@
                                 <th class="py-2.5 px-3 text-right">정착 성도</th>
                                 <th class="py-2.5 px-3 text-right">세대 수</th>
                                 <th class="py-2.5 px-3 text-right">지역</th>
+                                <th class="py-2.5 px-3 text-right">구역</th>
                                 <th class="py-2.5 px-3">상태</th>
                                 <th class="py-2.5 px-3 text-right no-print">관리</th>
                             </tr>
@@ -2265,6 +2365,7 @@
                                         <td class="py-2.5 px-3 text-right font-bold ${isSmall ? 'text-amber-600' : isMega ? 'text-purple-700' : 'text-indigo-700'}">${p.attendance.toLocaleString()}명</td>
                                         <td class="py-2.5 px-3 text-right">${p.registered.toLocaleString()}세대</td>
                                         <td class="py-2.5 px-3 text-right">${p.cells}개</td>
+                                        <td class="py-2.5 px-3 text-right">${zoneText(p)}</td>
                                         <td class="py-2.5 px-3">
                                             ${p.isMerged 
                                                 ? '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">통합됨</span>' 
@@ -2275,7 +2376,7 @@
                                                         : '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px]">적정</span>'}
                                         <td class="py-2.5 px-3 text-right no-print whitespace-nowrap">
                                             <button onclick="openEditModal('${p.id}')" class="text-indigo-600 hover:underline font-medium mr-2">수정</button>
-                                            ${p.isMerged ? `<button onclick="unmergeParish('${p.id}')" class="text-amber-600 hover:underline mr-2">복원</button>` : ''}
+                                            ${p.isMerged ? `<button onclick="openMemberModal('${p.id}')" class="text-emerald-700 hover:underline mr-2">상세</button><button onclick="unmergeParish('${p.id}')" class="text-amber-600 hover:underline mr-2">복원</button>` : ''}
                                             <button onclick="deleteParish('${p.id}')" class="text-rose-500 hover:underline">삭제</button>
                                         </td>
                                     </tr>
@@ -3352,7 +3453,7 @@
                 return;
             }
 
-            const headers = ["대교구", "소교구명", "담당교역자", "소속동네", "정착성도(명)", "세대수", "지역수", "편성상태", "특이사항"];
+            const headers = ["대교구", "소교구명", "담당교역자", "소속동네", "정착성도(명)", "세대수", "지역수", "구역수", "편성상태", "특이사항"];
             const rows = parishes.map(p => [
                 p.displayDistrict || p.district,
                 p.name,
@@ -3361,6 +3462,7 @@
                 p.attendance,
                 p.registered,
                 p.cells,
+                zonesOf(p) || "",
                 p.isMerged ? "통합편성완료" : (p.attendance < settings.threshold ? "통합검토대상" : "유지"),
                 p.note || ""
             ]);
