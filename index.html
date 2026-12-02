@@ -2304,10 +2304,13 @@
         const zonesOf = p => p.isMerged && p.mergedFrom && p.mergedFrom.length ? p.mergedFrom.reduce((a, m) => a + (m.zones || 0), 0) : (p.zones || 0);
         const zoneText = p => zonesOf(p) ? `${zonesOf(p).toLocaleString()}개` : '-';
 
-        function openMemberModal(id) {
+        let memberDraft = null, memberDraftOf = null, memberDirty = false;
+
+        function openMemberModal(id, keepDraft) {
             const p = parishes.find(x => x.id === id);
             if (!p || !p.mergedFrom || !p.mergedFrom.length) return;
-            const sum = k => p.mergedFrom.reduce((a, m) => a + (m[k] || 0), 0);
+            if (!keepDraft) { memberDraft = JSON.parse(JSON.stringify(p.mergedFrom)); memberDraftOf = id; memberDirty = false; }
+            const sum = k => memberDraft.reduce((a, m) => a + (m[k] || 0), 0);
             const stat = (label, v) => `<div style="text-align:center"><span style="display:block;font-size:10px;color:#94a3b8">${label}</span><strong style="font-size:13px">${v}</strong></div>`;
             const input = 'width:100%;font-size:12px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;background:#fff';
             let box = document.getElementById('member-modal');
@@ -2329,7 +2332,7 @@
                     ${stat('정착 성도 합계', `<span id="mm-attendance">${sum('attendance').toLocaleString()}</span>명`)}${stat('세대 수 합계', `<span id="mm-registered">${sum('registered').toLocaleString()}</span>세대`)}
                     ${stat('지역 합계', `<span id="mm-cells">${sum('cells')}</span>개`)}${stat('구역 합계', `<span id="mm-zones">${sum('zones')}</span>개`)}
                 </div>
-                ${p.mergedFrom.map((m, i) => `
+                ${memberDraft.map((m, i) => `
                 <section style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px">
                     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:6px">
                         <strong style="font-size:13px;color:#3730a3">${escHtml(m.name)}</strong>
@@ -2349,47 +2352,56 @@
                         <textarea rows="3" placeholder="이 교구의 특이사항, 연혁 등을 적어 두세요" style="${input};display:block;margin-top:2px;resize:vertical;line-height:1.4;font-weight:400"
                             onchange="setMemberField('${p.id}', ${i}, 'note', this.value)">${escHtml(m.note)}</textarea></label>
                 </section>`).join('')}
-                <p style="font-size:11px;color:#94a3b8">숫자와 특이사항은 이 창에서 바로 수정되며 자동 저장됩니다. 통합교구의 합계도 함께 바뀝니다.</p>
+                <p style="font-size:11px;color:#94a3b8">수정한 내용은 [저장]을 눌러야 반영됩니다. 통합교구의 합계도 함께 바뀝니다.</p>
+                <div style="position:sticky;bottom:-18px;background:#fff;padding:10px 0 2px;margin-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px">
+                    <button type="button" onclick="closeMemberModal()" style="padding:8px 16px;border-radius:8px;background:#e2e8f0;color:#334155;font-size:13px;font-weight:600">취소</button>
+                    <button type="button" onclick="saveMemberModal()" style="padding:8px 18px;border-radius:8px;background:#4f46e5;color:#fff;font-size:13px;font-weight:700">저장</button>
+                </div>
             </div>`;
             document.addEventListener('keydown', memberModalEsc);
         }
         function memberModalEsc(e) { if (e.key === 'Escape') closeMemberModal(); }
-        function closeMemberModal() {
+        function closeMemberModal(force) {
+            if (force !== true && memberDirty && !confirm('수정한 내용이 저장되지 않았습니다. 취소하고 닫을까요?')) return;
             const box = document.getElementById('member-modal');
             if (box) box.remove();
             document.removeEventListener('keydown', memberModalEsc);
+            memberDraft = null; memberDirty = false;
             renderParishList();
         }
+
+        function saveMemberModal() {
+            const p = parishes.find(x => x.id === memberDraftOf);
+            if (!p || !memberDraft) { closeMemberModal(true); return; }
+            p.mergedFrom = memberDraft;
+            ['attendance', 'registered', 'cells'].forEach(k => p[k] = p.mergedFrom.reduce((x, y) => x + (y[k] || 0), 0));
+            p.zones = zonesOf(p);
+            saveToLocalStorage();
+            closeMemberModal(true);
+            refreshAll();
+            showToast(`'${p.name}' 교구별 상세가 저장되었습니다.`);
+        }
+
         function setMemberField(id, idx, key, value) {
-            const p = parishes.find(x => x.id === id);
-            if (!p || !p.mergedFrom || !p.mergedFrom[idx]) return;
-            const m = p.mergedFrom[idx];
+            const m = memberDraft && memberDraft[idx];
+            if (!m) return;
             if (key === 'zones') {
                 const n = parseInt(value, 10);
                 if (n >= 0) m.zones = n; else delete m.zones;
             } else if (['attendance', 'registered', 'cells'].includes(key)) {
                 const n = parseInt(String(value).replace(/,/g, ''), 10);
                 const wasEstimate = m.registered === Math.round((m.attendance || 0) * 0.65);
-                const prevRegistered = m.registered;
                 m[key] = n >= 0 ? n : 0;
                 // 세대 수가 추정값이었거나 비워 두면 성도 수의 65%로 계속 추정
                 if (key === 'attendance' && wasEstimate) m.registered = Math.round(m.attendance * 0.65);
                 if (key === 'registered' && !(n > 0)) m.registered = Math.round((m.attendance || 0) * 0.65);
-                ['attendance', 'registered', 'cells'].forEach(k => p[k] = p.mergedFrom.reduce((x, y) => x + (y[k] || 0), 0));
-                saveToLocalStorage();
-                showToast(`'${m.name}' 저장되었습니다.`);
-                const inner = document.querySelector('#member-modal > div');
-                const top = inner ? inner.scrollTop : 0;
-                openMemberModal(id);
-                const again = document.querySelector('#member-modal > div');
-                if (again) again.scrollTop = top;
-                return;
             } else m[key] = value.trim();
-            p.zones = zonesOf(p);
-            const tot = document.getElementById('mm-zones');
-            if (tot) tot.textContent = p.zones;
-            saveToLocalStorage();
-            showToast(`'${m.name}' 저장되었습니다.`);
+            memberDirty = true;
+            const inner = document.querySelector('#member-modal > div');
+            const top = inner ? inner.scrollTop : 0;
+            openMemberModal(id, true);
+            const again = document.querySelector('#member-modal > div');
+            if (again) again.scrollTop = top;
         }
 
         function renderParishTable(list) {
